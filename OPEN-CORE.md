@@ -141,9 +141,10 @@ shadow comparisons in development with the fixture authority. The fixture author
 construct under `NODE_ENV=production` by design: it is a test double, not a crippled community
 edition. For production, the policy kernel (`@decionis/policy-kernel`, Apache-2.0, installed
 with the runtime) decides `ALLOW` and `BLOCK` in your process on a signed policy bundle, with
-single-use grants held locally; an `ESCALATE` needs the hosted service, which resolves it through
-a person. Bundles come from Decionis, or you sign your own and trust your key; this repository has
-no tool yet that writes or signs a bundle. Otherwise a production deployment uses the Decionis
+single-use grants held locally. Bundles come from Decionis, or you write and sign your own with
+`agentsafe policy init` and `agentsafe policy sign` and run with no Decionis account
+([your own policy](./docs/quickstart/localpolicy.md)). Under a Decionis bundle an `ESCALATE` goes
+to the hosted service, which resolves it through a person; under your own it is held. Otherwise a production deployment uses the Decionis
 service, or your own implementation of the interfaces above.
 
 **Is the library feature-gated?** No. Nothing in the pipeline package checks a license key, plan,
