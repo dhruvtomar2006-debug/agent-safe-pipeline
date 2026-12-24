@@ -14,6 +14,7 @@ import { optionPort, optionValue, parseArguments, type ParsedArguments } from ".
 import type { CliProcess } from "./CliProcess.js";
 import { ConfigFileError, loadConfigFile } from "./ConfigFile.js";
 import { readCredentials } from "./Credentials.js";
+import { approvalDirectory, openApprovalChannel } from "./LocalApproval.js";
 
 export const PROXY_ARGUMENTS = {
   valued: [
@@ -225,11 +226,26 @@ export async function runProxy(
     return;
   }
   const host = address.address.includes(":") ? `[${address.address}]` : address.address;
+  // Your own policy: an operator on this machine answers its holds with
+  // agentsafe approve or deny, through a token only this user can read.
+  let approvals: { close(): void } | null = null;
+  if (config.authority.ownPolicy) {
+    try {
+      const channel = openApprovalChannel(io, address.address, address.port);
+      gateway.allowLocalApproval(channel.token);
+      approvals = channel;
+    } catch {
+      io.stderr(
+        `${JSON.stringify({ event: "LOCAL_APPROVAL_UNAVAILABLE", directory: approvalDirectory(io) })}\n`,
+      );
+    }
+  }
   gateway.started(`http://${host}:${address.port}`);
   let stopping = false;
   const stop = (signal: string): void => {
     if (stopping) return;
     stopping = true;
+    approvals?.close();
     gateway.stopped(signal);
     void server
       .close()

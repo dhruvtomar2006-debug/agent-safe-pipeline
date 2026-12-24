@@ -42,6 +42,8 @@ const MAX_ACCEPTANCE_BYTES = 256 * 1024;
 /** A token exchange request is a short form; anything longer is not one. */
 const MAX_EXCHANGE_BYTES = 16 * 1024;
 const INTENT_ID = /^[0-9a-f-]{36}$/;
+/** Who answered a hold, as they named themselves: printable, short, never a credential. */
+const LOCAL_APPROVER = /^[\w .@+-]{1,128}$/;
 /** The gateway's MCP endpoint, when its configuration has an `mcp` section (ADR 0013). */
 export const MCP_PATH = "/mcp";
 const METHOD_OVERRIDE_HEADERS = ["x-http-method-override", "x-http-method", "x-method-override"];
@@ -356,6 +358,13 @@ export class GatewayHttpServer {
         if (held === "RESUME_TOKEN_INVALID") throw new GuardError(403, held);
         return GatewayHttpServer.reply(response, 200, held);
       }
+      if (rest.length === 2 && (rest[1] === "approve" || rest[1] === "deny")) {
+        if (method !== "POST") throw new GuardError(405, "METHOD_NOT_ALLOWED");
+        return this.write(
+          response,
+          await GatewayHttpServer.decideLocally(gateway, intentId, rest[1], request),
+        );
+      }
       if (rest.length === 2 && rest[1] === "resume" && method === "POST") {
         // The body, if any, is read and discarded: the gateway holds the intent.
         await GatewayHttpServer.readBody(request, 1024);
@@ -454,6 +463,51 @@ export class GatewayHttpServer {
     const token = this.options.metricsToken ?? null;
     if (token === null) throw new GuardError(404, "NOT_FOUND");
     if (!GatewayHttpServer.bearerIs(request, token)) throw new GuardError(401, "UNAUTHORIZED");
+  }
+
+  /**
+   * `agentsafe approve` and `deny`: an operator on this machine answering a
+   * hold of your own policy. Only from a loopback peer, only with the token
+   * the gateway's process wrote to a file its user alone can read, and only
+   * with your own policy: any other authority's escalations stay with it.
+   */
+  private static async decideLocally(
+    gateway: Gateway,
+    intentId: string,
+    action: "approve" | "deny",
+    request: IncomingMessage,
+  ) {
+    if (!gateway.config.authority.ownPolicy) throw new GuardError(409, "LOCAL_APPROVAL_REFUSED");
+    if (!GatewayHttpServer.fromLoopback(request.socket.remoteAddress)) {
+      throw new GuardError(403, "LOCAL_APPROVAL_NOT_LOCAL");
+    }
+    const authorization = request.headers.authorization;
+    const bearer = authorization?.startsWith("Bearer ") ? authorization.slice(7) : undefined;
+    if (!gateway.localApprovalToken(bearer)) {
+      throw new GuardError(401, "LOCAL_APPROVAL_TOKEN_INVALID", { "www-authenticate": "Bearer" });
+    }
+    const body = await GatewayHttpServer.readBody(request, 1024);
+    let approver: unknown;
+    try {
+      approver = (JSON.parse(body.toString("utf8")) as { approver?: unknown }).approver;
+    } catch {
+      approver = undefined;
+    }
+    if (typeof approver !== "string" || !LOCAL_APPROVER.test(approver)) {
+      throw new GuardError(400, "LOCAL_APPROVER_INVALID");
+    }
+    return await gateway.decideLocally(
+      intentId,
+      action === "approve" ? "APPROVE" : "DENY",
+      approver,
+    );
+  }
+
+  /** Whether a peer is this machine: 127.0.0.0/8 or `::1`, as IPv4 or mapped into IPv6. */
+  private static fromLoopback(address: string | undefined): boolean {
+    if (address === undefined) return false;
+    const v4 = address.startsWith("::ffff:") ? address.slice(7) : address;
+    return address === "::1" || /^127(?:\.\d{1,3}){3}$/.test(v4);
   }
 
   /** Whether the request presents exactly this bearer token, compared in constant time. */

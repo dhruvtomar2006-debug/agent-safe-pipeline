@@ -144,8 +144,11 @@ with the runtime) decides `ALLOW` and `BLOCK` in your process on a signed policy
 single-use grants held locally. Bundles come from Decionis, or you write and sign your own with
 `agentsafe policy init` and `agentsafe policy sign` and run with no Decionis account
 ([your own policy](./docs/quickstart/localpolicy.md)). Under a Decionis bundle an `ESCALATE` goes
-to the hosted service, which resolves it through a person; under your own it is held. Otherwise a production deployment uses the Decionis
-service, or your own implementation of the interfaces above.
+to the hosted service, which resolves it through a person; under your own it is held for an
+operator on the gateway's machine, who runs it once with `agentsafe approve` or refuses it with
+`agentsafe deny`, recorded as a local approval rather than a verified person. Otherwise a
+production deployment uses the Decionis service, or your own implementation of the interfaces
+above.
 
 **Is the library feature-gated?** No. Nothing in the pipeline package checks a license key, plan,
 seat count, or entitlement, and there are no hidden network calls. The edge host loads the policy

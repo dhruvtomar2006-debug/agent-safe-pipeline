@@ -5,21 +5,32 @@ Each entry names what an adopter can rely on and what they must do, if anything.
 
 ## Unreleased
 
+- Runtime: `agentsafe approve <hold-id>` and `agentsafe deny <hold-id>` answer an ESCALATE your
+  own policy raised in front of an HTTP service, on the machine the gateway runs on. The gateway
+  holds the request under a `hold_id`; an approval issues a single-use grant bound to exactly that
+  intent (its hash, organization and expiry) and runs it once through the local verifier and replay
+  store; a denial refuses it and nothing runs. One answer per hold: a second one, or an approval
+  after a denial, is `LOCAL_APPROVAL_ALREADY_DECIDED`, and a lapsed hold is `ESCALATION_NOT_HELD`.
+  Each answer is a `LOCAL_APPROVAL` line on the evidence chain naming the hold, the decision, when
+  and who (the operating-system user or `--as`), with `verified: false`: never Presence. The command
+  reaches the gateway through its loopback route with a token `agentsafe proxy` writes at start to
+  `approvals/<port>.json` (`0600`) in AgentSafe's directory. A gateway with a Decionis authority
+  refuses a local answer (`LOCAL_APPROVAL_REFUSED`). `agentsafe mcp` holds cannot be answered this
+  way yet. See [Approve or deny a hold](./docs/quickstart/localpolicy.md#approve-or-deny-a-hold).
 - Runtime: enforce your own policy with no Decionis account. `agentsafe policy init` writes a
   starter `policy.yaml` (the demo's thresholds as rules); `agentsafe policy sign` signs it with an
   Ed25519 key of yours (made, `0600`, when absent; never printed) as a bundle the policy kernel
   loads, and writes the JWKS it is trusted through. `agentsafe proxy` and `agentsafe mcp` take
   `--policy-bundle` and `--trust-jwks` (in the file, `authority.policyBundle` and
   `authority.trustJwks`): the kernel decides in the process, trusting your key alone, ALLOW and
-  BLOCK offline on single-use local grants, and an ESCALATE is held, with no resume path: nobody can
-  approve it in this mode yet. Nothing is sent to Decionis: no entitlement is read and no usage is
-  counted or reported, and what would ask Decionis (exposure routes, acceptance, Presence,
-  `ON_UNAVAILABLE=hosted`, usage reports, an entitlement file) is refused at start. A bundle it
-  cannot use (another key, expired, another organization, unsigned, a missing JWKS) refuses the
-  start, naming why under the setting you used (`--policy-bundle`, `--trust-jwks`, the file's key or
-  the variable). The single executable does not carry the kernel; use the npm package or the image.
-  Nothing changes for a deployment with a Decionis key. See [Enforce your own
-  policy](./docs/quickstart/localpolicy.md).
+  BLOCK offline on single-use local grants, and an ESCALATE is held, with no Decionis approval.
+  Nothing is sent to Decionis: no entitlement is read and no usage is counted or reported, and what
+  would ask Decionis (exposure routes, acceptance, Presence, `ON_UNAVAILABLE=hosted`, usage reports,
+  an entitlement file) is refused at start. A bundle it cannot use (another key, expired, another
+  organization, unsigned, a missing JWKS) refuses the start, naming why under the setting you used
+  (`--policy-bundle`, `--trust-jwks`, the file's key or the variable). The single executable does
+  not carry the kernel; use the npm package or the image. Nothing changes for a deployment with a
+  Decionis key. See [Enforce your own policy](./docs/quickstart/localpolicy.md).
 - Library: `EdgeDecisionAuthority` takes `escalation: "hosted" | "local"`. `hosted`, the default,
   hands an ESCALATE in enforcement to the hosted authority as before; `local` answers it as the
   verdict, with no authorization, for the caller to hold or refuse (a deployment with no hosted

@@ -62,7 +62,7 @@ given without its scheme (`--upstream localhost:4100`) is refused with the whole
 
 With `--policy-bundle` and `--trust-jwks` your own policy decides: the policy kernel, in this
 process, on a bundle your key signed, trusting that key alone. ALLOW and BLOCK are decided here,
-an ESCALATE is held and nobody can approve it in this mode yet (`202`, no resume path), and nothing is sent to Decionis: no entitlement is read and
+an ESCALATE is held (`202`, with a `hold_id`) until an operator on this machine runs `agentsafe approve` or `agentsafe deny`, and nothing is sent to Decionis: no entitlement is read and
 no usage counted or reported. A bundle it cannot use refuses the start, naming why under the setting you used. See
 [Enforce your own policy](../quickstart/localpolicy.md).
 
@@ -448,6 +448,24 @@ The policy is checked before any key is made: an unknown operator or action, a d
 Ed25519 is `POLICY_KEY_INVALID`. The private key is never printed. The bundle is format 3, the
 format Decionis issues, so its issuer claim reads `decionis` as the kernel requires; the key makes
 it yours. Nothing is sent.
+
+### `agentsafe approve <hold-id>`, `agentsafe deny <hold-id>` `[--as <name>] [--port <n>] [--json]`
+
+Answers a hold of your own policy on the gateway running on this machine
+([page](../quickstart/localpolicy.md#approve-or-deny-a-hold)). `approve` runs the held request
+once, on a single-use grant bound to its intent; `deny` refuses it and nothing runs. Either is a
+`LOCAL_APPROVAL` line on the gateway's evidence chain naming the hold, the decision, when, and who:
+the operating-system user, or `--as` (letters, digits, space and `._@+-`, up to 128). It is
+`verified: false`, never Presence.
+
+The command reads `approvals/<port>.json`, which `agentsafe proxy` on your own policy writes at
+start (`0600`) and removes at stop; `--port` picks one when several gateways run. It exits `0`
+when the action ran once, or was refused by `deny`, and `1` otherwise: a second answer, or an
+approval after a denial, is `LOCAL_APPROVAL_ALREADY_DECIDED`; a lapsed or unknown hold is
+`ESCALATION_NOT_HELD`; a gateway with a Decionis authority answers `LOCAL_APPROVAL_REFUSED`.
+No gateway to ask is `LOCAL_APPROVAL_NO_GATEWAY` (exit `2`, or `1` when nothing answered), and
+several without `--port` is `LOCAL_APPROVAL_GATEWAY_AMBIGUOUS`. The service's answer to an approved
+request is never printed. `agentsafe mcp` holds cannot be answered this way yet.
 
 ### `agentsafe config`
 

@@ -9,9 +9,10 @@ What you get, and what you do not:
 
 - **ALLOW and BLOCK are decided here, offline.** An `ALLOW` runs once, on a single-use grant held in
   the process; a `BLOCK` runs nothing.
-- **An ESCALATE is held, and nobody can approve it in this mode yet.** Nothing runs it and nothing
-  is kept to resume it. The HTTP gateway answers `202` with `execution: HELD`, no resume path and
-  that sentence in `detail`; `agentsafe mcp` tells the model the call was not run and not to retry
+- **An ESCALATE is held for you to answer.** In front of an HTTP service, nothing runs until an
+  operator on the gateway's machine runs `agentsafe approve <hold_id>` (it runs once) or
+  `agentsafe deny <hold_id>` (nothing runs); see [Approve or deny a hold](#approve-or-deny-a-hold).
+  `agentsafe mcp` cannot be answered yet: it tells the model the call was not run and not to retry
   it (`retry: "never"`, `approver: "none"`).
 - **Nothing is sent to Decionis.** With no key there is no entitlement to fetch, no usage to count or
   report and no licence to check, and the gateway does none of them. The evidence chain is written
@@ -97,6 +98,42 @@ In a configuration file, the same two settings are `authority.policyBundle` and
 `authority.trustJwks` (absolute paths). The edge variables say the same thing:
 `AGENTSAFE_AUTHORITY=edge`, `AGENTSAFE_EDGE_BUNDLE_SOURCE=file`, `AGENTSAFE_EDGE_BUNDLE_FILE` and
 `AGENTSAFE_EDGE_BUNDLE_JWKS_PATH`, with no `DECIONIS_API_KEY`.
+
+## Approve or deny a hold
+
+When your policy escalates a request, the gateway answers the caller `202` with
+`execution: HELD` and a `hold_id`, and keeps the request. Nothing is forwarded until you answer,
+on the machine the gateway runs on:
+
+```bash
+agentsafe approve 8e2a1ee7-6337-4837-988d-8b696bb6e343
+# Approved by you: 8e2a1ee7-… ran once (upstream 200).
+agentsafe deny 8e2a1ee7-6337-4837-988d-8b696bb6e343
+# Denied by you: 8e2a1ee7-… was refused; nothing ran.
+```
+
+- **Approve** issues a single-use grant bound to exactly the held request (its intent hash, its
+  organization and its expiry) and runs it once, through the same local verifier and replay store
+  as any `ALLOW`. A changed request is a different intent, held and answered on its own.
+- **Deny** refuses it; nothing runs.
+- **One answer per hold.** A second answer, or an approval after a denial, is refused
+  (`LOCAL_APPROVAL_ALREADY_DECIDED`); a hold past its expiry is gone (`ESCALATION_NOT_HELD`). A
+  caller that resumes is told what happened; a resume never runs anything itself.
+- **What is recorded.** Each answer is a `LOCAL_APPROVAL` line on the gateway's evidence chain,
+  with the hold id, the intent hash, `APPROVED` or `DENIED`, when, and who: your operating-system
+  user, or `--as <name>`. It is `verified: false`: the name is the operator's word, never Presence
+  and never a verified person.
+
+How the command reaches the gateway: `agentsafe proxy` on your own policy makes a token at each
+start and writes it, with its loopback address, to `approvals/<port>.json` in AgentSafe's
+directory (`$AGENTSAFE_HOME`, else `~/.config/agentsafe`), readable by your user alone (`0600`);
+it removes the file when it stops. The command presents the token to the gateway's loopback route,
+which answers no other address. With several gateways running, name one with `--port`. What this
+proves is that the approver could read your user's files: an agent that runs as the same user
+could too, so run the agent as another user, or in a container, when that separation matters.
+
+Local approval answers your own policy only. With a Decionis key, escalations stay with Decionis,
+and the gateway refuses a local answer (`LOCAL_APPROVAL_REFUSED`).
 
 ## When it refuses to start
 
